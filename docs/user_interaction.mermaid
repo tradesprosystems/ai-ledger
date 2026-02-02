@@ -1,0 +1,170 @@
+sequenceDiagram
+    participant U as 👤 用户
+    participant UI as 📱 界面
+    participant Local as 💾 本地处理
+    participant DB as 🗄️ SQLite
+    participant Cloud as ☁️ 云端(可选)
+    
+    %% ========== 场景1: 拍照记账 ==========
+    rect rgb(230, 240, 255)
+    Note over U,Cloud: 场景1: 拍照记账
+    U->>UI: 点击拍照按钮
+    UI->>Local: 调用相机
+    Local-->>UI: 返回图片
+    UI->>DB: 保存图片路径
+    DB-->>UI: 返回receipt_id
+    
+    UI->>U: 显示"处理中"
+    UI->>Local: 启动OCR
+    
+    alt 使用本地OCR
+        Local->>Local: Vision/ML Kit识别
+    else 使用云端OCR(可选)
+        Local->>Cloud: 上传图片
+        Cloud-->>Local: 返回OCR结果
+    end
+    
+    Local->>DB: 保存OCR原始数据
+    Local->>Local: 规则引擎处理
+    Local->>DB: 保存推断结果
+    
+    DB-->>UI: 数据已准备
+    UI->>U: 显示待审核界面
+    end
+    
+    %% ========== 场景2: 用户审核和修改 ==========
+    rect rgb(240, 255, 240)
+    Note over U,Cloud: 场景2: 用户审核和修改
+    U->>UI: 查看识别结果
+    
+    alt 发现日期错误
+        U->>UI: 修改小票日期
+        UI->>U: 弹窗确认
+        Note over UI,U: "是否同步修改所有<br/>未单独修改的项目?"
+        U->>UI: 确认同步
+        UI->>DB: 批量更新inherited_date
+        DB-->>UI: 更新完成
+        UI->>U: 显示更新后数据
+    end
+    
+    alt 单独修改某个item
+        U->>UI: 点击某个item
+        U->>UI: 修改日期/分类
+        UI->>DB: UPDATE item<br/>SET date_overridden=1
+        DB-->>UI: 更新完成
+        UI->>U: 标记为"已覆盖"
+    end
+    
+    alt 总额与明细不符
+        UI->>U: ⚠️ 显示异常提示
+        Note over UI,U: "明细合计$48.75<br/>≠ 总额$50.00"
+        U->>UI: 选择使用明细
+        UI->>DB: 标记选择
+        DB-->>UI: 已记录
+    end
+    
+    U->>UI: 点击"确认"
+    UI->>Local: 触发账本生成
+    Local->>DB: 创建ledger_entries
+    DB-->>UI: 生成完成
+    UI->>U: ✅ 记账成功
+    end
+    
+    %% ========== 场景3: CSV导入 ==========
+    rect rgb(255, 245, 230)
+    Note over U,Cloud: 场景3: CSV导入银行数据
+    U->>UI: 选择CSV文件
+    UI->>Local: 读取文件
+    
+    alt 首次导入此银行
+        Local->>UI: 显示字段映射界面
+        UI->>U: 请求映射字段
+        Note over UI,U: "日期在哪一列?<br/>金额在哪一列?"
+        U->>UI: 完成映射
+        UI->>DB: 保存模板
+    else 已有模板
+        Local->>DB: 读取模板
+    end
+    
+    Local->>Local: 解析CSV
+    Local->>Local: 计算hash去重
+    Local->>DB: 批量插入
+    DB-->>UI: 导入N条
+    
+    UI->>U: 显示导入结果
+    UI->>Local: 触发智能匹配
+    end
+    
+    %% ========== 场景4: 智能匹配 ==========
+    rect rgb(255, 240, 245)
+    Note over U,Cloud: 场景4: 银行交易匹配
+    Local->>DB: 查询未对账交易
+    DB-->>Local: 返回列表
+    
+    loop 每笔银行交易
+        Local->>DB: 查找候选ledger
+        Note over Local,DB: WHERE date±1天<br/>AND amount±0.02
+        DB-->>Local: 返回候选列表
+        
+        alt 找到1个候选
+            Local->>DB: 缓存匹配建议
+            Local->>UI: 显示建议
+            UI->>U: "可能匹配:<br/>Walmart $50.00"
+        else 找到多个候选
+            Local->>UI: 显示候选列表
+            UI->>U: 请选择匹配项
+        else 未找到
+            Local->>UI: 标记"未匹配"
+        end
+    end
+    
+    U->>UI: 确认匹配
+    UI->>DB: 创建reconciliation
+    UI->>DB: UPDATE reconciled=1
+    DB-->>UI: 对账完成
+    UI->>U: ✅ 已对账
+    end
+    
+    %% ========== 场景5: 数据查询和报表 ==========
+    rect rgb(245, 240, 255)
+    Note over U,Cloud: 场景5: 查看报表
+    U->>UI: 选择日期范围
+    UI->>DB: 查询ledger_entries
+    DB-->>UI: 返回数据
+    
+    UI->>Local: 计算统计
+    Note over Local: 按分类汇总<br/>按商家排序<br/>税额计算
+    
+    Local-->>UI: 返回结果
+    UI->>U: 显示图表和列表
+    
+    alt 导出报告
+        U->>UI: 点击导出
+        UI->>Local: 生成CSV/PDF
+        Local-->>UI: 文件已生成
+        UI->>U: 提供下载链接
+    end
+    end
+    
+    %% ========== 场景6: 可选云同步 ==========
+    rect rgb(240, 248, 255)
+    Note over U,Cloud: 场景6: 云端同步(可选)
+    
+    alt 用户启用同步
+        U->>UI: 开启同步
+        UI->>Cloud: 上传增量数据
+        Note over Cloud: 加密存储
+        Cloud-->>UI: 同步成功
+        
+        Note over U,Cloud: === 其他设备 ===
+        U->>UI: 新设备登录
+        UI->>Cloud: 请求数据
+        Cloud-->>UI: 返回加密数据
+        UI->>Local: 解密并导入
+        Local->>DB: 合并数据
+        DB-->>UI: 同步完成
+        UI->>U: ✅ 数据已同步
+    else 离线使用
+        Note over U,DB: 所有数据保存在本地<br/>无需网络
+    end
+    end

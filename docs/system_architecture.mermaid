@@ -1,0 +1,158 @@
+graph TB
+    subgraph ClientApp["📱 Capacitor App (iOS/Android/Web)"]
+        subgraph UILayer["UI层 - React"]
+            Camera[📸 相机组件]
+            ReceiptList[📋 小票列表]
+            EditForm[✏️ 编辑表单]
+            Reports[📊 报表页面]
+            Settings[⚙️ 设置]
+        end
+        
+        subgraph StateLayer["状态管理 - Zustand"]
+            ReceiptState[Receipt State]
+            LedgerState[Ledger State]
+            BankState[Bank State]
+            UIState[UI State]
+        end
+        
+        subgraph BusinessLayer["业务逻辑层"]
+            OCRService[OCR服务]
+            RuleEngine[规则引擎]
+            MatchEngine[匹配引擎]
+            LedgerEngine[账本引擎]
+            ExportService[导出服务]
+        end
+        
+        subgraph DataLayer["数据访问层"]
+            DB_API[数据库API]
+            Storage_API[存储API]
+            Sync_API[同步API]
+        end
+        
+        subgraph PersistenceLayer["持久化层"]
+            SQLite[(SQLite)]
+            FileSystem[文件系统<br/>图片]
+            IndexedDB[(IndexedDB<br/>Web端)]
+        end
+    end
+    
+    subgraph NativeAPIs["📲 原生API"]
+        CameraAPI[相机 API]
+        VisionKit[Vision Framework<br/>iOS]
+        MLKit[ML Kit<br/>Android]
+        FileAPI[文件系统 API]
+    end
+    
+    subgraph CloudServices["☁️ 云端服务 (可选)"]
+        CloudOCR[高级OCR<br/>Azure/Google]
+        CloudAI[AI推断<br/>GPT/Claude]
+        CloudStorage[数据备份<br/>S3/Supabase]
+        CloudSync[同步服务]
+    end
+    
+    %% UI层连接
+    Camera --> ReceiptState
+    ReceiptList --> ReceiptState
+    EditForm --> ReceiptState
+    EditForm --> LedgerState
+    Reports --> LedgerState
+    Settings --> UIState
+    
+    %% 状态层连接业务层
+    ReceiptState --> OCRService
+    ReceiptState --> RuleEngine
+    LedgerState --> LedgerEngine
+    BankState --> MatchEngine
+    
+    %% 业务层连接数据层
+    OCRService --> DB_API
+    RuleEngine --> DB_API
+    MatchEngine --> DB_API
+    LedgerEngine --> DB_API
+    ExportService --> DB_API
+    
+    OCRService --> Storage_API
+    ExportService --> Storage_API
+    
+    %% 数据层连接持久化
+    DB_API --> SQLite
+    DB_API --> IndexedDB
+    Storage_API --> FileSystem
+    Sync_API --> CloudSync
+    
+    %% 原生API连接
+    Camera --> CameraAPI
+    OCRService --> VisionKit
+    OCRService --> MLKit
+    Storage_API --> FileAPI
+    
+    %% 云端连接(虚线表示可选)
+    OCRService -.->|可选| CloudOCR
+    RuleEngine -.->|可选| CloudAI
+    Sync_API -.->|可选| CloudStorage
+    
+    %% ========== 关键数据流 ==========
+    
+    subgraph DataFlow1["数据流1: 拍照→账本"]
+        F1_1[用户拍照] --> F1_2[OCR识别]
+        F1_2 --> F1_3[规则处理]
+        F1_3 --> F1_4[用户审核]
+        F1_4 --> F1_5[生成账本]
+    end
+    
+    subgraph DataFlow2["数据流2: CSV→对账"]
+        F2_1[导入CSV] --> F2_2[解析数据]
+        F2_2 --> F2_3[智能匹配]
+        F2_3 --> F2_4[用户确认]
+        F2_4 --> F2_5[更新状态]
+    end
+    
+    subgraph DataFlow3["数据流3: 查询→报表"]
+        F3_1[选择条件] --> F3_2[查询数据]
+        F3_2 --> F3_3[计算统计]
+        F3_3 --> F3_4[生成图表]
+        F3_4 --> F3_5[导出文件]
+    end
+    
+    %% ========== 核心设计原则 ==========
+    
+    subgraph DesignPrinciples["🎯 核心设计原则"]
+        P1[本地优先<br/>Local-First]
+        P2[用户可控<br/>User Control]
+        P3[可审核性<br/>Auditability]
+        P4[离线可用<br/>Offline Ready]
+        P5[隐私保护<br/>Privacy First]
+    end
+    
+    P1 -.->|影响| SQLite
+    P2 -.->|影响| EditForm
+    P3 -.->|影响| DB_API
+    P4 -.->|影响| BusinessLayer
+    P5 -.->|影响| CloudServices
+    
+    %% ========== 技术栈标注 ==========
+    
+    Note1[技术栈<br/>━━━━━━━<br/>前端: React + TypeScript<br/>状态: Zustand<br/>路由: React Router<br/>样式: Tailwind CSS<br/>动画: Framer Motion]
+    
+    Note2[数据库<br/>━━━━━━━<br/>移动端: SQLite<br/>Web端: IndexedDB<br/>ORM: Drizzle<br/>迁移: 自定义脚本]
+    
+    Note3[构建<br/>━━━━━━━<br/>构建工具: Vite<br/>打包: Capacitor<br/>测试: Vitest<br/>类型: TypeScript]
+    
+    UILayer -.-> Note1
+    PersistenceLayer -.-> Note2
+    ClientApp -.-> Note3
+    
+    %% 样式定义
+    classDef uiStyle fill:#e3f2fd,stroke:#1976d2,stroke-width:2px
+    classDef businessStyle fill:#fff3e0,stroke:#f57c00,stroke-width:2px
+    classDef dataStyle fill:#f3e5f5,stroke:#7b1fa2,stroke-width:2px
+    classDef nativeStyle fill:#e8f5e9,stroke:#388e3c,stroke-width:2px
+    classDef cloudStyle fill:#fce4ec,stroke:#c2185b,stroke-width:2px,stroke-dasharray: 5 5
+    classDef principleStyle fill:#fff9c4,stroke:#f57f17,stroke-width:3px
+    
+    class Camera,ReceiptList,EditForm,Reports,Settings uiStyle
+    class OCRService,RuleEngine,MatchEngine,LedgerEngine,ExportService businessStyle
+    class SQLite,IndexedDB,DB_API,Storage_API dataStyle
+    class CameraAPI,VisionKit,MLKit,FileAPI nativeStyle
+    class CloudOCR,CloudAI,CloudStorage,CloudSync cloudStyle
+    class P1,P2,P3,P4,P5 principleStyle

@@ -1,0 +1,416 @@
+-- ========================================
+-- 价格比较功能 - 数据库扩展设计
+-- ========================================
+
+-- 1. 商品目录表 (Product Catalog)
+-- 这是价格比较的核心
+CREATE TABLE product_catalog (
+  id TEXT PRIMARY KEY,
+  canonical_name TEXT NOT NULL,           -- 标准商品名 "Milk 2% 4L"
+  category_id TEXT,                       -- 关联分类
+  unit TEXT,                              -- 单位 "L", "kg", "pack"
+  unit_size REAL,                         -- 单位大小 4.0
+  brand TEXT,                             -- 品牌 "Dairyland", "Natrel"
+  aliases TEXT,                           -- JSON数组: OCR可能识别的名称
+  image_signature TEXT,                   -- 商品图片特征(可选,未来用于视觉识别)
+  
+  -- 价格统计(缓存,定期更新)
+  avg_price REAL,                         -- 平均价格
+  min_price REAL,                         -- 历史最低价
+  max_price REAL,                         -- 历史最高价
+  last_price REAL,                        -- 最近一次价格
+  last_seen_at TEXT,                      -- 最近一次出现时间
+  
+  -- 元数据
+  times_purchased INTEGER DEFAULT 0,     -- 购买次数
+  created_at TEXT,
+  updated_at TEXT,
+  
+  -- 索引字段
+  UNIQUE(canonical_name, brand, unit_size)
+);
+
+-- 为快速查询创建索引
+CREATE INDEX idx_product_catalog_canonical ON product_catalog(canonical_name);
+CREATE INDEX idx_product_catalog_category ON product_catalog(category_id);
+CREATE INDEX idx_product_catalog_brand ON product_catalog(brand);
+
+-- 2. 商品别名表 (Product Aliases)
+-- 用于OCR识别结果的映射
+CREATE TABLE product_aliases (
+  id TEXT PRIMARY KEY,
+  product_id TEXT NOT NULL,               -- 关联product_catalog
+  alias_text TEXT NOT NULL,               -- OCR可能识别的文本
+  confidence REAL DEFAULT 1.0,            -- 映射可靠度
+  source TEXT,                            -- 'ocr', 'user', 'ai', 'template'
+  language TEXT DEFAULT 'en',             -- 'en', 'zh', 'fr'
+  times_matched INTEGER DEFAULT 0,        -- 匹配次数
+  created_at TEXT,
+  
+  FOREIGN KEY(product_id) REFERENCES product_catalog(id),
+  UNIQUE(alias_text, product_id)
+);
+
+CREATE INDEX idx_aliases_text ON product_aliases(alias_text);
+CREATE INDEX idx_aliases_product ON product_aliases(product_id);
+
+-- 3. 扩展 receipt_items 表
+-- 添加商品归一化字段
+ALTER TABLE receipt_items ADD COLUMN product_id TEXT;
+ALTER TABLE receipt_items ADD COLUMN product_confidence REAL;  -- AI归一化置信度
+ALTER TABLE receipt_items ADD COLUMN product_matched_by TEXT;  -- 'ai', 'user', 'rule'
+ALTER TABLE receipt_items ADD COLUMN unit_price REAL;          -- 单价 (price/quantity)
+ALTER TABLE receipt_items ADD COLUMN quantity REAL DEFAULT 1.0; -- 数量
+
+-- 为价格查询优化
+CREATE INDEX idx_receipt_items_product ON receipt_items(product_id);
+CREATE INDEX idx_receipt_items_date ON receipt_items(effective_date);
+
+-- 4. 商家-商品关系表 (Merchant Products)
+-- 记录特定商家的特定商品价格历史
+CREATE TABLE merchant_products (
+  id TEXT PRIMARY KEY,
+  merchant_id TEXT NOT NULL,              -- 关联merchants表
+  product_id TEXT NOT NULL,               -- 关联product_catalog
+  
+  -- 价格统计
+  avg_price REAL,
+  min_price REAL,
+  max_price REAL,
+  last_price REAL,
+  last_seen_at TEXT,
+  
+  -- 库存状态(可选)
+  usually_available INTEGER DEFAULT 1,   -- 通常有货
+  last_out_of_stock TEXT,                -- 最后一次缺货时间
+  
+  times_purchased INTEGER DEFAULT 0,
+  created_at TEXT,
+  updated_at TEXT,
+  
+  FOREIGN KEY(merchant_id) REFERENCES merchants(id),
+  FOREIGN KEY(product_id) REFERENCES product_catalog(id),
+  UNIQUE(merchant_id, product_id)
+);
+
+CREATE INDEX idx_merchant_products_merchant ON merchant_products(merchant_id);
+CREATE INDEX idx_merchant_products_product ON merchant_products(product_id);
+
+-- 5. 价格历史表 (Price History)
+-- 详细的价格变化记录
+CREATE TABLE price_history (
+  id TEXT PRIMARY KEY,
+  product_id TEXT NOT NULL,
+  merchant_id TEXT,
+  
+  price REAL NOT NULL,
+  unit_price REAL,                        -- 单价
+  quantity REAL,
+  
+  date TEXT NOT NULL,                     -- 购买日期
+  receipt_item_id TEXT,                   -- 关联原始item
+  
+  -- 价格变化标记
+  is_price_increase INTEGER DEFAULT 0,   -- 相比上次是否涨价
+  price_change_pct REAL,                  -- 涨跌幅百分比
+  
+  created_at TEXT,
+  
+  FOREIGN KEY(product_id) REFERENCES product_catalog(id),
+  FOREIGN KEY(merchant_id) REFERENCES merchants(id),
+  FOREIGN KEY(receipt_item_id) REFERENCES receipt_items(id)
+);
+
+CREATE INDEX idx_price_history_product ON price_history(product_id, date);
+CREATE INDEX idx_price_history_merchant ON price_history(merchant_id, date);
+
+-- 6. 价格警报表 (Price Alerts)
+-- 用户设置的价格提醒
+CREATE TABLE price_alerts (
+  id TEXT PRIMARY KEY,
+  product_id TEXT NOT NULL,
+  
+  alert_type TEXT NOT NULL,               -- 'price_drop', 'price_rise', 'target_price'
+  target_price REAL,                      -- 目标价格
+  threshold_pct REAL,                     -- 阈值百分比
+  
+  enabled INTEGER DEFAULT 1,
+  triggered_at TEXT,                      -- 最后一次触发时间
+  
+  created_at TEXT,
+  
+  FOREIGN KEY(product_id) REFERENCES product_catalog(id)
+);
+
+-- 7. 商品关键词表 (Product Keywords)
+-- 用于智能匹配和搜索
+CREATE TABLE product_keywords (
+  id TEXT PRIMARY KEY,
+  product_id TEXT NOT NULL,
+  keyword TEXT NOT NULL,
+  weight REAL DEFAULT 1.0,                -- 关键词权重
+  keyword_type TEXT,                      -- 'brand', 'category', 'descriptor'
+  
+  FOREIGN KEY(product_id) REFERENCES product_catalog(id)
+);
+
+CREATE INDEX idx_keywords_keyword ON product_keywords(keyword);
+CREATE INDEX idx_keywords_product ON product_keywords(product_id);
+
+-- 8. 商品标准化规则表 (Normalization Rules)
+-- 用于自动归一化商品名称
+CREATE TABLE normalization_rules (
+  id TEXT PRIMARY KEY,
+  pattern TEXT NOT NULL,                  -- 正则表达式模式
+  replacement TEXT NOT NULL,              -- 替换文本
+  rule_type TEXT NOT NULL,                -- 'brand', 'unit', 'remove', 'standardize'
+  priority INTEGER DEFAULT 0,             -- 优先级
+  enabled INTEGER DEFAULT 1,
+  
+  examples TEXT,                          -- JSON: 示例数组
+  created_at TEXT
+);
+
+-- 示例规则数据
+INSERT INTO normalization_rules (id, pattern, replacement, rule_type, priority) VALUES
+  ('rule_1', '2%\s*MILK', 'Milk 2%', 'standardize', 100),
+  ('rule_2', '4\s*L(?:ITRE)?', '4L', 'unit', 90),
+  ('rule_3', 'DAIRYLAND|NATREL|BEATRICE', '', 'brand', 80),
+  ('rule_4', '\s+', ' ', 'remove', 10);
+
+-- ========================================
+-- 视图定义 - 便于查询
+-- ========================================
+
+-- 视图1: 商品最新价格 (Latest Product Prices)
+CREATE VIEW v_product_latest_prices AS
+SELECT 
+  pc.id as product_id,
+  pc.canonical_name,
+  pc.brand,
+  pc.category_id,
+  ph.price as latest_price,
+  ph.merchant_id,
+  m.canonical_name as merchant_name,
+  ph.date as price_date,
+  ph.unit_price,
+  ph.quantity
+FROM product_catalog pc
+LEFT JOIN price_history ph ON pc.id = ph.product_id
+LEFT JOIN merchants m ON ph.merchant_id = m.id
+WHERE ph.date = (
+  SELECT MAX(date) 
+  FROM price_history 
+  WHERE product_id = pc.id
+);
+
+-- 视图2: 商品价格横向比较 (Product Price Comparison)
+CREATE VIEW v_product_price_comparison AS
+SELECT 
+  pc.id as product_id,
+  pc.canonical_name,
+  mp.merchant_id,
+  m.canonical_name as merchant_name,
+  mp.avg_price,
+  mp.min_price,
+  mp.max_price,
+  mp.last_price,
+  mp.last_seen_at,
+  mp.times_purchased,
+  -- 计算相对最低价的差异
+  mp.last_price - MIN(mp.last_price) OVER (PARTITION BY pc.id) as price_diff_from_min,
+  -- 排名
+  RANK() OVER (PARTITION BY pc.id ORDER BY mp.last_price) as price_rank
+FROM product_catalog pc
+JOIN merchant_products mp ON pc.id = mp.product_id
+JOIN merchants m ON mp.merchant_id = m.id
+WHERE mp.last_price IS NOT NULL;
+
+-- 视图3: 价格趋势 (Price Trends)
+CREATE VIEW v_price_trends AS
+SELECT 
+  product_id,
+  date,
+  AVG(price) as avg_price,
+  MIN(price) as min_price,
+  MAX(price) as max_price,
+  COUNT(*) as purchase_count,
+  -- 月份标识
+  strftime('%Y-%m', date) as year_month
+FROM price_history
+GROUP BY product_id, year_month;
+
+-- ========================================
+-- 触发器 - 自动维护统计数据
+-- ========================================
+
+-- 触发器1: 更新商品统计
+CREATE TRIGGER trg_update_product_stats
+AFTER INSERT ON price_history
+BEGIN
+  UPDATE product_catalog
+  SET 
+    avg_price = (SELECT AVG(price) FROM price_history WHERE product_id = NEW.product_id),
+    min_price = (SELECT MIN(price) FROM price_history WHERE product_id = NEW.product_id),
+    max_price = (SELECT MAX(price) FROM price_history WHERE product_id = NEW.product_id),
+    last_price = NEW.price,
+    last_seen_at = NEW.date,
+    times_purchased = times_purchased + 1,
+    updated_at = datetime('now')
+  WHERE id = NEW.product_id;
+END;
+
+-- 触发器2: 更新商家-商品统计
+CREATE TRIGGER trg_update_merchant_product_stats
+AFTER INSERT ON price_history
+WHEN NEW.merchant_id IS NOT NULL
+BEGIN
+  INSERT INTO merchant_products (
+    id, merchant_id, product_id, 
+    avg_price, min_price, max_price, last_price, last_seen_at,
+    times_purchased, created_at, updated_at
+  )
+  VALUES (
+    NEW.merchant_id || '_' || NEW.product_id,
+    NEW.merchant_id,
+    NEW.product_id,
+    NEW.price,
+    NEW.price,
+    NEW.price,
+    NEW.price,
+    NEW.date,
+    1,
+    datetime('now'),
+    datetime('now')
+  )
+  ON CONFLICT(merchant_id, product_id) DO UPDATE SET
+    avg_price = (
+      SELECT AVG(price) 
+      FROM price_history 
+      WHERE product_id = NEW.product_id AND merchant_id = NEW.merchant_id
+    ),
+    min_price = MIN(min_price, NEW.price),
+    max_price = MAX(max_price, NEW.price),
+    last_price = NEW.price,
+    last_seen_at = NEW.date,
+    times_purchased = times_purchased + 1,
+    updated_at = datetime('now');
+END;
+
+-- 触发器3: 自动记录价格历史
+CREATE TRIGGER trg_auto_price_history
+AFTER UPDATE OF effective_date, price ON receipt_items
+WHEN NEW.product_id IS NOT NULL
+BEGIN
+  INSERT INTO price_history (
+    id, product_id, merchant_id, price, unit_price, quantity,
+    date, receipt_item_id, created_at
+  )
+  SELECT 
+    'ph_' || NEW.id || '_' || datetime('now'),
+    NEW.product_id,
+    r.merchant_id,
+    NEW.price,
+    NEW.unit_price,
+    NEW.quantity,
+    NEW.effective_date,
+    NEW.id,
+    datetime('now')
+  FROM receipts r
+  WHERE r.id = NEW.receipt_id;
+END;
+
+-- ========================================
+-- 示例查询
+-- ========================================
+
+-- 查询1: 横向价格比较 - 查看某商品在不同商家的价格
+/*
+SELECT 
+  merchant_name,
+  last_price,
+  price_diff_from_min,
+  price_rank,
+  last_seen_at
+FROM v_product_price_comparison
+WHERE canonical_name = 'Milk 2% 4L'
+ORDER BY price_rank;
+*/
+
+-- 查询2: 纵向价格趋势 - 查看某商品的价格变化
+/*
+SELECT 
+  year_month,
+  avg_price,
+  min_price,
+  max_price,
+  purchase_count
+FROM v_price_trends
+WHERE product_id = 'prod_123'
+ORDER BY year_month DESC
+LIMIT 12;
+*/
+
+-- 查询3: 通胀分析 - 计算同比涨幅
+/*
+WITH monthly_avg AS (
+  SELECT 
+    product_id,
+    strftime('%Y-%m', date) as year_month,
+    AVG(price) as avg_price
+  FROM price_history
+  GROUP BY product_id, year_month
+)
+SELECT 
+  current.product_id,
+  current.year_month,
+  current.avg_price as current_price,
+  last_year.avg_price as last_year_price,
+  ROUND((current.avg_price - last_year.avg_price) / last_year.avg_price * 100, 2) as yoy_change_pct
+FROM monthly_avg current
+LEFT JOIN monthly_avg last_year 
+  ON current.product_id = last_year.product_id
+  AND current.year_month = strftime('%Y-%m', date(last_year.year_month || '-01', '+1 year'))
+WHERE last_year.avg_price IS NOT NULL
+ORDER BY yoy_change_pct DESC;
+*/
+
+-- 查询4: 找出最近涨价最多的商品
+/*
+SELECT 
+  pc.canonical_name,
+  pc.brand,
+  ph1.price as current_price,
+  ph2.price as previous_price,
+  ROUND((ph1.price - ph2.price) / ph2.price * 100, 2) as price_increase_pct
+FROM product_catalog pc
+JOIN price_history ph1 ON pc.id = ph1.product_id
+JOIN price_history ph2 ON pc.id = ph2.product_id
+WHERE ph1.date = (SELECT MAX(date) FROM price_history WHERE product_id = pc.id)
+  AND ph2.date = (
+    SELECT MAX(date) 
+    FROM price_history 
+    WHERE product_id = pc.id 
+    AND date < ph1.date
+  )
+  AND ph1.price > ph2.price
+ORDER BY price_increase_pct DESC
+LIMIT 20;
+*/
+
+-- 查询5: 价格低于平均价的商品机会
+/*
+SELECT 
+  pc.canonical_name,
+  m.canonical_name as merchant_name,
+  mp.last_price,
+  pc.avg_price,
+  ROUND((pc.avg_price - mp.last_price) / pc.avg_price * 100, 2) as savings_pct
+FROM product_catalog pc
+JOIN merchant_products mp ON pc.id = mp.product_id
+JOIN merchants m ON mp.merchant_id = m.id
+WHERE mp.last_price < pc.avg_price
+  AND mp.last_seen_at > date('now', '-30 days')
+ORDER BY savings_pct DESC
+LIMIT 20;
+*/

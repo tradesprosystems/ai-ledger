@@ -1,0 +1,22 @@
+.batch-toolbar {
+  display: flex;
+  gap: 1em;
+  align-items: center;
+  margin-bottom: 1em;
+}
+.batch-toolbar button {
+  padding: 0.5em 1.2em;
+  border-radius: 6px;
+  border: none;
+  background: var(--primary-950, #0f172a);
+  color: #fff;
+  font-weight: 500;
+  cursor: pointer;
+}
+.batch-toolbar input[type="date"],
+.batch-toolbar select {
+  padding: 0.4em 0.8em;
+  border-radius: 6px;
+  border: 1px solid #d1d5db;
+  font-size: 1em;
+}

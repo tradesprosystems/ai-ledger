@@ -1,0 +1,81 @@
+graph TB
+    subgraph ReceiptLifecycle["📸 小票生命周期"]
+        R1[新建<br/>status: new]
+        R2[OCR中<br/>status: processing]
+        R3[待审核<br/>status: pending_review]
+        R4[已确认<br/>status: confirmed]
+        R5[异常<br/>status: error]
+        
+        R1 --> R2
+        R2 --> R3
+        R2 -.->|OCR失败| R5
+        R3 -->|用户确认| R4
+        R3 -->|用户修改| R3
+        R5 -->|重新处理| R2
+        R4 -->|重新编辑| R3
+    end
+    
+    subgraph ItemLifecycle["🛒 条目生命周期"]
+        I1[AI推断<br/>date_overridden: 0]
+        I2[继承日期<br/>effective_date = inherited_date]
+        I3[用户覆盖<br/>date_overridden: 1]
+        I4[批量更新<br/>仅更新未覆盖项]
+        I5[进入账本<br/>source_type: receipt]
+        
+        I1 --> I2
+        I2 -->|用户单独修改| I3
+        I2 -->|receipt日期改变| I4
+        I3 -.->|不受影响| I3
+        I4 --> I2
+        I2 --> I5
+        I3 --> I5
+    end
+    
+    subgraph BankTxLifecycle["💳 银行交易生命周期"]
+        B1[导入<br/>reconciled: 0]
+        B2[匹配候选<br/>match_candidates: []]
+        B3[用户确认<br/>reconciled: 1]
+        B4[未匹配<br/>needs_manual: 1]
+        
+        B1 --> B2
+        B2 -->|有匹配| B3
+        B2 -->|无匹配| B4
+        B4 -->|手动关联| B3
+        B3 -.->|取消关联| B1
+    end
+    
+    subgraph LedgerLifecycle["📊 账本条目生命周期"]
+        L1[生成<br/>from: receipt/bank/manual]
+        L2[未对账<br/>reconciled: 0]
+        L3[已对账<br/>reconciled: 1]
+        L4[存档<br/>archived: 1]
+        
+        L1 --> L2
+        L2 -->|匹配成功| L3
+        L3 -->|月度归档| L4
+        L4 -.->|重新激活| L2
+    end
+    
+    R4 -.->|生成| I1
+    I5 --> L1
+    B3 -.->|关联| L3
+    
+    style R1 fill:#e3f2fd
+    style R2 fill:#fff9c4
+    style R3 fill:#ffe0b2
+    style R4 fill:#c8e6c9
+    style R5 fill:#ffcdd2
+    
+    style I1 fill:#f3e5f5
+    style I2 fill:#e1bee7
+    style I3 fill:#ce93d8
+    style I5 fill:#81c784
+    
+    style B1 fill:#b3e5fc
+    style B3 fill:#4fc3f7
+    style B4 fill:#ffab91
+    
+    style L1 fill:#fff59d
+    style L2 fill:#ffee58
+    style L3 fill:#aed581
+    style L4 fill:#e0e0e0

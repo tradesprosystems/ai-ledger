@@ -1,0 +1,163 @@
+graph TB
+    Start([用户操作]) --> Input{数据输入方式}
+    
+    %% 三种输入源
+    Input -->|拍照| Camera[📸 相机拍摄]
+    Input -->|导入| CSV[📄 CSV文件]
+    Input -->|手动| Manual[✍️ 手动输入]
+    
+    %% ========== 小票处理流程 ==========
+    Camera --> ImgStore[(本地图片存储)]
+    ImgStore --> OCR[OCR识别<br/>Vision/ML Kit]
+    
+    OCR --> RawData[(Raw Layer<br/>原始数据层)]
+    
+    subgraph RawLayer["📦 Raw Layer - 永不修改"]
+        RawData --> |存储|RawDB[(receipts表<br/>- image_path<br/>- merchant_raw<br/>- date_raw<br/>- total_raw<br/>- ocr_text)]
+    end
+    
+    RawDB --> RuleEngine[规则引擎]
+    
+    subgraph RuleEngine["🔧 规则处理"]
+        R1[字段分类识别]
+        R2[总额/明细判断]
+        R3[日期归一化]
+        R4[商家名标准化]
+        
+        R1 --> R2 --> R3 --> R4
+    end
+    
+    R4 --> AILayer{需要AI增强?}
+    
+    AILayer -->|本地足够| LocalAI[本地推断]
+    AILayer -->|复杂场景| CloudAI[☁️ 云端AI<br/>可选]
+    
+    LocalAI --> Inference
+    CloudAI --> Inference
+    
+    subgraph AIInference["🤖 AI Layer - 可推翻"]
+        Inference[(receipt_inference表<br/>- merchant<br/>- date<br/>- confidence<br/>- model_version)]
+        Items[(receipt_items表<br/>- name<br/>- price<br/>- inherited_date<br/>- effective_date<br/>- date_overridden)]
+        Summary[(receipt_summary表<br/>- subtotal<br/>- tax<br/>- total<br/>- payment_method<br/>- card_last4)]
+    end
+    
+    Inference --> UserReview
+    Items --> UserReview
+    Summary --> UserReview
+    
+    %% ========== CSV导入流程 ==========
+    CSV --> CSVParse[CSV解析]
+    CSVParse --> FieldMap[字段映射<br/>用户配置]
+    FieldMap --> Dedup[去重检查<br/>SHA1 hash]
+    
+    Dedup --> BankTx[(bank_transactions表<br/>- date<br/>- description<br/>- amount<br/>- raw_hash)]
+    
+    %% ========== 手动输入流程 ==========
+    Manual --> DirectEntry[直接创建条目]
+    DirectEntry --> UserReview
+    
+    %% ========== 用户审核层 ==========
+    subgraph UserReviewZone["👤 用户审核层"]
+        UserReview[用户审核界面]
+        
+        UR1{数据准确?}
+        UR2[批量修改日期]
+        UR3[修正分类]
+        UR4[标记异常]
+        
+        UserReview --> UR1
+        UR1 -->|需要修改| UR2
+        UR1 -->|需要修改| UR3
+        UR1 -->|总额≠明细| UR4
+        UR1 -->|确认无误| Generate
+        
+        UR2 --> Generate
+        UR3 --> Generate
+        UR4 --> UserChoice{选择数据源}
+        UserChoice -->|用明细| Generate
+        UserChoice -->|用总额| Generate
+    end
+    
+    %% ========== 账本生成 ==========
+    Generate[账本生成规则]
+    
+    subgraph LedgerRules["📊 账本生成规则"]
+        LR1{有items?}
+        LR2[sum所有items]
+        LR3[使用total]
+        LR4[验证: sum = total?]
+        LR5[标记异常]
+        
+        LR1 -->|是| LR2
+        LR1 -->|否| LR3
+        LR2 --> LR4
+        LR4 -->|不等| LR5
+        LR4 -->|相等| LedgerEntry
+        LR3 --> LedgerEntry
+        LR5 --> LedgerEntry
+    end
+    
+    Generate --> LR1
+    
+    LedgerEntry[(ledger_entries表<br/>- source_type<br/>- source_id<br/>- date<br/>- amount<br/>- category<br/>- reconciled)]
+    
+    %% ========== 智能匹配 ==========
+    BankTx --> Matching
+    LedgerEntry --> Matching
+    
+    subgraph MatchingEngine["🔗 智能匹配引擎"]
+        Matching[匹配算法]
+        
+        M1[金额匹配<br/>±0.02]
+        M2[日期匹配<br/>±1天]
+        M3[商家名<br/>模糊匹配]
+        M4[生成候选列表]
+        
+        Matching --> M1
+        M1 --> M2
+        M2 --> M3
+        M3 --> M4
+    end
+    
+    M4 --> MatchReview[用户确认匹配]
+    
+    MatchReview --> Reconcile{确认?}
+    Reconcile -->|是| ReconcileDB[(reconciliations表<br/>- bank_tx_id<br/>- ledger_entry_id)]
+    Reconcile -->|否| NoMatch[保持未匹配状态]
+    
+    ReconcileDB --> UpdateLedger[更新reconciled标记]
+    NoMatch --> Report
+    UpdateLedger --> Report
+    
+    %% ========== 输出层 ==========
+    subgraph OutputLayer["📈 输出层"]
+        Report[报表/统计]
+        Export[数据导出]
+        TaxReport[税务报告]
+        Backup[备份/同步]
+    end
+    
+    LedgerEntry --> Report
+    
+    Report --> UI([用户界面展示])
+    Export --> UI
+    TaxReport --> UI
+    
+    %% ========== 可选云同步 ==========
+    Backup -.->|可选| Cloud[(☁️ 云端备份<br/>加密存储)]
+    Cloud -.->|恢复| RawDB
+    
+    %% 样式定义
+    classDef inputStyle fill:#e1f5ff,stroke:#01579b,stroke-width:2px
+    classDef rawStyle fill:#fff3e0,stroke:#e65100,stroke-width:2px
+    classDef aiStyle fill:#f3e5f5,stroke:#4a148c,stroke-width:2px
+    classDef userStyle fill:#e8f5e9,stroke:#1b5e20,stroke-width:2px
+    classDef ledgerStyle fill:#fce4ec,stroke:#880e4f,stroke-width:2px
+    classDef matchStyle fill:#e0f2f1,stroke:#004d40,stroke-width:2px
+    
+    class Camera,CSV,Manual inputStyle
+    class RawDB,ImgStore rawStyle
+    class Inference,Items,Summary,LocalAI,CloudAI aiStyle
+    class UserReview,UR1,UR2,UR3,UR4 userStyle
+    class LedgerEntry,Generate ledgerStyle
+    class Matching,M1,M2,M3,M4,ReconcileDB matchStyle

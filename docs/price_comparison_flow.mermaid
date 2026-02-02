@@ -1,0 +1,158 @@
+graph TB
+    Start([新增receipt_item]) --> CheckProduct{已归一化?}
+    
+    %% 商品归一化流程
+    CheckProduct -->|否| Normalize[商品归一化流程]
+    CheckProduct -->|是| RecordPrice
+    
+    subgraph NormalizationFlow["🔧 商品归一化流程"]
+        Normalize --> N1[预处理OCR文本]
+        N1 --> N2[应用标准化规则]
+        N2 --> N3[提取实体]
+        N3 --> N4[构建候选名称]
+        N4 --> N5{查找相似商品}
+        
+        N5 -->|相似度>85%| N6[使用已存在商品]
+        N5 -->|相似度70-85%| N7[AI语义匹配]
+        N5 -->|相似度<70%| N8[创建新商品]
+        
+        N7 -->|AI确认| N6
+        N7 -->|AI不确定| N9[用户确认]
+        
+        N8 --> N9
+        N9 -->|用户选择已有| N6
+        N9 -->|用户创建新| N10[保存新product]
+        
+        N6 --> UpdateItem1
+        N10 --> UpdateItem2
+    end
+    
+    UpdateItem1[更新receipt_item.product_id]
+    UpdateItem2[更新receipt_item.product_id]
+    
+    UpdateItem1 --> RecordPrice
+    UpdateItem2 --> RecordPrice
+    
+    %% 价格记录流程
+    RecordPrice[记录价格历史]
+    
+    subgraph PriceRecording["💰 价格历史记录"]
+        RecordPrice --> PR1[创建price_history记录]
+        PR1 --> PR2{有商家信息?}
+        
+        PR2 -->|是| PR3[触发器: 更新merchant_products]
+        PR2 -->|否| PR4[只更新product_catalog]
+        
+        PR3 --> PR5[更新商家-商品统计]
+        PR3 --> PR4
+        
+        PR4 --> PR6[触发器: 更新product统计]
+        PR5 --> PR6
+        
+        PR6 --> PR7[计算价格变化]
+        PR7 --> PR8{价格变化>阈值?}
+        
+        PR8 -->|是| PR9[标记price_change]
+        PR8 -->|否| PR10[正常记录]
+        
+        PR9 --> CheckAlert
+        PR10 --> CheckAlert
+    end
+    
+    %% 价格提醒检查
+    CheckAlert{有价格提醒?}
+    
+    subgraph AlertCheck["🔔 价格提醒检查"]
+        CheckAlert -->|是| A1[查询price_alerts]
+        CheckAlert -->|否| UpdateCache
+        
+        A1 --> A2{满足提醒条件?}
+        
+        A2 -->|价格降至目标| A3[触发提醒]
+        A2 -->|价格下降幅度| A3
+        A2 -->|价格上涨幅度| A3
+        A2 -->|低于平均价| A3
+        A2 -->|不满足| UpdateCache
+        
+        A3 --> A4[发送通知]
+        A4 --> A5[记录triggered_at]
+        A5 --> UpdateCache
+    end
+    
+    %% 缓存更新
+    UpdateCache[更新缓存/视图]
+    
+    subgraph CacheUpdate["📊 缓存更新"]
+        UpdateCache --> C1[刷新v_product_latest_prices]
+        C1 --> C2[刷新v_product_price_comparison]
+        C2 --> C3[刷新v_price_trends]
+        C3 --> C4[更新统计摘要]
+    end
+    
+    C4 --> Done([完成])
+    
+    %% ========== 查询流程 ==========
+    
+    UserQuery([用户查询]) --> QueryType{查询类型}
+    
+    %% 横向比较查询
+    QueryType -->|横向比较| H1[选择商品]
+    H1 --> H2[查询v_product_price_comparison]
+    H2 --> H3[按商家分组]
+    H3 --> H4[计算最低价/平均价]
+    H4 --> H5[排序并返回]
+    H5 --> DisplayH[显示横向比较UI]
+    
+    %% 纵向趋势查询
+    QueryType -->|价格趋势| V1[选择商品+时间范围]
+    V1 --> V2[查询price_history]
+    V2 --> V3[按月/周聚合]
+    V3 --> V4[计算环比/同比]
+    V4 --> V5[生成趋势数据]
+    V5 --> DisplayV[显示趋势图UI]
+    
+    %% 通胀分析查询
+    QueryType -->|通胀分析| I1[查询用户购物篮]
+    I1 --> I2[计算加权平均价格]
+    I2 --> I3[对比历史数据]
+    I3 --> I4[计算通胀率]
+    I4 --> I5[生成涨价排行榜]
+    I5 --> DisplayI[显示通胀分析UI]
+    
+    %% 价格提醒查询
+    QueryType -->|价格提醒| AL1[查询price_alerts]
+    AL1 --> AL2[检查触发状态]
+    AL2 --> AL3[生成提醒列表]
+    AL3 --> DisplayA[显示提醒UI]
+    
+    %% ========== 学习流程 ==========
+    
+    UserConfirm([用户确认归一化]) --> Learn[学习流程]
+    
+    subgraph LearningFlow["🧠 自动学习"]
+        Learn --> L1[创建product_alias]
+        L1 --> L2[提取关键词]
+        L2 --> L3[创建product_keywords]
+        L3 --> L4{匹配次数>阈值?}
+        
+        L4 -->|是| L5[生成normalization_rule]
+        L4 -->|否| L6[增加confidence]
+        
+        L5 --> L7[下次自动匹配]
+        L6 --> L7
+    end
+    
+    L7 --> Improve([持续优化])
+    
+    %% 样式定义
+    classDef normalizeStyle fill:#f3e5f5,stroke:#7b1fa2,stroke-width:2px
+    classDef priceStyle fill:#e3f2fd,stroke:#1976d2,stroke-width:2px
+    classDef alertStyle fill:#fff3e0,stroke:#f57c00,stroke-width:2px
+    classDef queryStyle fill:#e8f5e9,stroke:#388e3c,stroke-width:2px
+    classDef learnStyle fill:#fce4ec,stroke:#c2185b,stroke-width:2px
+    
+    class N1,N2,N3,N4,N5,N6,N7,N8,N9,N10 normalizeStyle
+    class PR1,PR2,PR3,PR4,PR5,PR6,PR7,PR8,PR9,PR10 priceStyle
+    class A1,A2,A3,A4,A5 alertStyle
+    class H1,H2,H3,H4,H5,V1,V2,V3,V4,V5,I1,I2,I3,I4,I5 queryStyle
+    class L1,L2,L3,L4,L5,L6,L7 learnStyle

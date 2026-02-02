@@ -1,0 +1,187 @@
+erDiagram
+    %% ========== 原始层 ==========
+    receipts ||--o{ receipt_items : "包含"
+    receipts ||--o| receipt_inference : "推断"
+    receipts ||--o| receipt_summary : "汇总"
+    
+    receipts {
+        TEXT id PK "主键"
+        TEXT source "camera/upload/email"
+        TEXT image_path "本地图片路径"
+        TEXT merchant_raw "OCR原始商家名"
+        TEXT date_raw "OCR原始日期"
+        REAL total_raw "OCR原始总额"
+        TEXT ocr_text "完整OCR文本"
+        TEXT status "new/processing/confirmed/error"
+        TEXT created_at "创建时间"
+        TEXT updated_at "更新时间"
+    }
+    
+    %% ========== AI推断层 ==========
+    receipt_inference {
+        TEXT receipt_id PK_FK "关联receipts"
+        TEXT merchant "推断商家名"
+        TEXT date "推断日期"
+        REAL total "推断总额"
+        REAL confidence "置信度0-1"
+        TEXT model_version "模型版本"
+        TEXT inferred_at "推断时间"
+    }
+    
+    receipt_items {
+        TEXT id PK "主键"
+        TEXT receipt_id FK "关联receipts"
+        TEXT name "商品名称"
+        REAL price "价格"
+        INTEGER quantity "数量"
+        TEXT inherited_date "继承的日期"
+        TEXT effective_date "实际使用日期"
+        INTEGER date_overridden "0=继承1=覆盖"
+        TEXT category "分类"
+        TEXT notes "备注"
+        TEXT created_at "创建时间"
+        TEXT updated_at "更新时间"
+    }
+    
+    receipt_summary {
+        TEXT receipt_id PK_FK "关联receipts"
+        REAL subtotal "小计"
+        REAL tax "税"
+        REAL gst "GST"
+        REAL hst "HST"
+        REAL total "总计"
+        TEXT payment_method "cash/credit/debit"
+        TEXT card_last4 "卡号后4位"
+        REAL loyalty_points "积分"
+        TEXT cashier_name "收银员"
+        TEXT raw_text "原始摘要文本"
+    }
+    
+    %% ========== 账本层 ==========
+    ledger_entries {
+        TEXT id PK "主键"
+        TEXT source_type "receipt/bank/manual"
+        TEXT source_id "源ID"
+        TEXT date "记账日期"
+        REAL amount "金额"
+        TEXT category "分类"
+        TEXT merchant "商家"
+        TEXT notes "备注"
+        INTEGER reconciled "0=未对账1=已对账"
+        INTEGER archived "0=活动1=存档"
+        TEXT created_at "创建时间"
+        TEXT updated_at "更新时间"
+    }
+    
+    receipt_items ||--o{ ledger_entries : "生成"
+    receipts ||--o{ ledger_entries : "生成(total模式)"
+    
+    %% ========== 银行交易层 ==========
+    bank_transactions {
+        TEXT id PK "主键"
+        TEXT bank "银行名"
+        TEXT account "账户"
+        TEXT date "交易日期"
+        TEXT description "描述"
+        REAL amount "金额"
+        TEXT transaction_type "debit/credit"
+        TEXT raw_hash "防重SHA1"
+        INTEGER needs_manual "需要手动处理"
+        TEXT imported_at "导入时间"
+    }
+    
+    %% ========== 对账关系 ==========
+    reconciliations {
+        TEXT id PK "主键"
+        TEXT bank_tx_id FK "银行交易ID"
+        TEXT ledger_entry_id FK "账本条目ID"
+        REAL confidence "匹配置信度"
+        TEXT matched_by "system/user"
+        TEXT created_at "关联时间"
+    }
+    
+    bank_transactions ||--o{ reconciliations : "参与对账"
+    ledger_entries ||--o{ reconciliations : "参与对账"
+    
+    %% ========== 分类系统 ==========
+    categories {
+        TEXT id PK "主键"
+        TEXT name "分类名"
+        TEXT parent_id FK "父分类"
+        TEXT icon "图标"
+        TEXT color "颜色"
+        INTEGER tax_deductible "可抵税"
+        REAL default_hst_rate "默认税率"
+        INTEGER sort_order "排序"
+    }
+    
+    category_rules {
+        TEXT id PK "主键"
+        TEXT category_id FK "分类ID"
+        TEXT merchant_pattern "商家匹配规则"
+        TEXT keyword_pattern "关键词规则"
+        INTEGER priority "优先级"
+        INTEGER enabled "启用状态"
+    }
+    
+    categories ||--o{ category_rules : "包含规则"
+    categories ||--o{ ledger_entries : "分类"
+    categories ||--o{ categories : "父子关系"
+    
+    %% ========== 商家字典 ==========
+    merchants {
+        TEXT id PK "主键"
+        TEXT canonical_name "标准名称"
+        TEXT aliases "别名JSON"
+        TEXT category_id FK "默认分类"
+        TEXT address "地址"
+        TEXT phone "电话"
+        TEXT created_at "创建时间"
+    }
+    
+    merchants ||--o{ ledger_entries : "关联"
+    categories ||--o{ merchants : "默认分类"
+    
+    %% ========== 匹配候选缓存 ==========
+    match_candidates {
+        TEXT id PK "主键"
+        TEXT bank_tx_id FK "银行交易"
+        TEXT ledger_entry_id FK "账本条目"
+        REAL score "匹配分数"
+        TEXT reason "匹配原因JSON"
+        TEXT created_at "生成时间"
+    }
+    
+    bank_transactions ||--o{ match_candidates : "候选"
+    ledger_entries ||--o{ match_candidates : "候选"
+    
+    %% ========== 用户配置 ==========
+    user_preferences {
+        TEXT id PK "主键"
+        TEXT default_currency "默认货币"
+        TEXT date_format "日期格式"
+        TEXT theme "主题"
+        TEXT auto_categorize "自动分类开关"
+        TEXT sync_enabled "同步开关"
+        TEXT updated_at "更新时间"
+    }
+    
+    csv_templates {
+        TEXT id PK "主键"
+        TEXT bank_name "银行名"
+        TEXT field_mappings "字段映射JSON"
+        TEXT date_format "日期格式"
+        TEXT amount_format "金额格式"
+        TEXT created_at "创建时间"
+    }
+    
+    %% ========== 审计日志 ==========
+    audit_log {
+        TEXT id PK "主键"
+        TEXT entity_type "实体类型"
+        TEXT entity_id "实体ID"
+        TEXT action "create/update/delete"
+        TEXT old_value "旧值JSON"
+        TEXT new_value "新值JSON"
+        TEXT created_at "操作时间"
+    }

@@ -1,0 +1,130 @@
+graph TB
+    Start([OCR完成]) --> Check1{有items?}
+    
+    %% 分支1: 有明细
+    Check1 -->|是| Check2{有total?}
+    Check2 -->|是| Validate{sum=total?}
+    
+    Validate -->|是,误差<0.02| Path1[✅ 使用items<br/>confidence: high]
+    Validate -->|否,误差>0.02| Alert1[⚠️ 异常提示]
+    
+    Alert1 --> UserChoice1{用户选择}
+    UserChoice1 -->|明细| Path2[✅ 使用items<br/>标记: manual_choice]
+    UserChoice1 -->|总额| Path3[✅ 使用total<br/>标记: manual_choice]
+    UserChoice1 -->|都不用| Path4[❌ 标记错误<br/>待后续处理]
+    
+    Check2 -->|否| Path5[✅ 使用items<br/>confidence: medium]
+    
+    %% 分支2: 无明细
+    Check1 -->|否| Check3{有total?}
+    Check3 -->|是| Path6[✅ 使用total<br/>confidence: low]
+    Check3 -->|否| Path7[❌ OCR失败<br/>需重新处理]
+    
+    %% 日期处理决策
+    Path1 --> DateCheck{日期合理?}
+    Path2 --> DateCheck
+    Path3 --> DateCheck
+    Path5 --> DateCheck
+    Path6 --> DateCheck
+    
+    DateCheck -->|是| CategoryCheck
+    DateCheck -->|否| DateFix[📅 日期修正]
+    
+    subgraph DateFixLogic["日期修正逻辑"]
+        DateFix --> DF1{距今天}
+        DF1 -->|>30天| DF2[❌ 标记异常]
+        DF1 -->|<30天| DF3[建议: 今天]
+        DF1 -->|未来| DF4[建议: 今天-1]
+        
+        DF2 --> UserDateInput[等待用户输入]
+        DF3 --> UserDateConfirm{确认?}
+        DF4 --> UserDateConfirm
+        
+        UserDateConfirm -->|是| DateOK
+        UserDateConfirm -->|否| UserDateInput
+        UserDateInput --> DateOK[日期已修正]
+    end
+    
+    DateOK --> CategoryCheck
+    
+    %% 分类处理
+    CategoryCheck{需要分类?}
+    CategoryCheck -->|是| AutoCat[自动分类]
+    CategoryCheck -->|否| CreateEntry
+    
+    subgraph AutoCategoryLogic["自动分类逻辑"]
+        AutoCat --> AC1[规则匹配]
+        AC1 --> AC2{匹配成功?}
+        AC2 -->|是| AC3[应用分类<br/>confidence显示]
+        AC2 -->|否| AC4[保持未分类<br/>待用户处理]
+        
+        AC3 --> CreateEntry
+        AC4 --> CreateEntry
+    end
+    
+    %% 创建账本条目
+    CreateEntry[创建Ledger Entry]
+    
+    subgraph LedgerCreation["账本创建规则"]
+        CreateEntry --> LC1{source_type?}
+        LC1 -->|receipt items| LC2[遍历每个item]
+        LC1 -->|receipt total| LC3[创建单条entry]
+        
+        LC2 --> LC4[为每个item创建entry]
+        LC4 --> LC5[设置source_id = item.id]
+        
+        LC3 --> LC6[设置source_id = receipt.id]
+        
+        LC5 --> LCDone
+        LC6 --> LCDone[账本条目已创建]
+    end
+    
+    LCDone --> MatchTrigger{有bank数据?}
+    
+    %% 匹配流程
+    MatchTrigger -->|是| StartMatch[触发匹配]
+    MatchTrigger -->|否| Done
+    
+    subgraph MatchingLogic["智能匹配逻辑"]
+        StartMatch --> M1[查找候选]
+        
+        M1 --> M2[筛选条件:<br/>日期±1天<br/>金额±0.02]
+        
+        M2 --> M3{候选数量?}
+        M3 -->|0| M4[无匹配]
+        M3 -->|1| M5[自动建议<br/>confidence: high]
+        M3 -->|>1| M6[多个候选<br/>显示列表]
+        
+        M4 --> Done
+        M5 --> M7[等待用户确认]
+        M6 --> M7
+        
+        M7 --> M8{用户操作}
+        M8 -->|确认| M9[创建reconciliation]
+        M8 -->|拒绝| M10[标记为手动]
+        M8 -->|跳过| Done
+        
+        M9 --> M11[更新reconciled=1]
+        M10 --> Done
+        M11 --> Done
+    end
+    
+    Done([完成])
+    
+    %% 错误处理分支
+    Path4 --> ErrorLog[(错误日志)]
+    Path7 --> ErrorLog
+    ErrorLog -.->|稍后重试| Start
+    
+    %% 样式
+    classDef successStyle fill:#c8e6c9,stroke:#2e7d32,stroke-width:2px
+    classDef warningStyle fill:#fff9c4,stroke:#f57f17,stroke-width:2px
+    classDef errorStyle fill:#ffcdd2,stroke:#c62828,stroke-width:2px
+    classDef processStyle fill:#e1f5fe,stroke:#01579b,stroke-width:2px
+    classDef decisionStyle fill:#f3e5f5,stroke:#4a148c,stroke-width:2px
+    
+    class Path1,Path2,Path3,Path5,Path6,DateOK,AC3,LCDone,M9,M11 successStyle
+    class Alert1,DF2,DF3,DF4,M5,M6 warningStyle
+    class Path4,Path7,ErrorLog errorStyle
+    class AutoCat,StartMatch,CreateEntry processStyle
+    class Check1,Check2,Check3,Validate,UserChoice1,DateCheck,CategoryCheck,MatchTrigger,M3,M8 decisionStyle
