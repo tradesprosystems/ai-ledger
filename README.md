@@ -179,6 +179,15 @@ A：可以。本地查询和操作完全离线。OCR 识别需要网络连接。
 3. 推送到分支 (`git push origin feature/amazing-feature`)
 4. 创建 Pull Request
 
+### WSL/Windows 协同开发
+
+本项目支持 WSL/Windows 协同开发模式：
+
+- **WSL 环境**：主要用于代码开发、构建测试和静态分析
+- **Windows 环境**：主要用于设备测试、真机调试和发布构建
+
+详细信息请参阅 [WSL_WINDOWS_DEVELOPMENT.md](WSL_WINDOWS_DEVELOPMENT.md)。
+
 ## 📄 许可证
 
 MIT License
@@ -188,54 +197,10 @@ MIT License
 - 📖 查看 [QUICK_START.md](QUICK_START.md) 快速开始
 - 💬 遇到问题？查看 [DEMO_GUIDE.md](DEMO_GUIDE.md) 的故障排查部分
 - 🔍 需要更多信息？查看其他文档
+- 🤝 协同开发？查看 [WSL_WINDOWS_DEVELOPMENT.md](WSL_WINDOWS_DEVELOPMENT.md)
 
 ---
 
 **开始使用**：`npm run dev` → 访问 `http://localhost:5176/` 
 
 **点击 "🧪 Mock Receipt" 立即体验！** 🚀
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-```
-
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
-
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-```
