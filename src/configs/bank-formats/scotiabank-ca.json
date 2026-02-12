@@ -1,0 +1,15 @@
+{
+  "id": "scotiabank-ca",
+  "name": "Scotiabank (Canada)",
+  "dateFormat": "MM/dd/yyyy",
+  "amountFormat": "signed",
+  "hasHeader": true,
+  "columnVariants": {
+    "date": ["Date", "Transaction Date", "DATE", "TRANSACTION_DATE", "POST DATE", "TRANSACTION_DT"],
+    "description": ["Description", "Payee", "Details", "DESCRIPTION", "PAYEE", "TRANSACTION", "MEMO"],
+    "amount": ["Amount", "CAD", "AMOUNT", "CAD$", "TXN AMOUNT", "TRANSACTION AMT"]
+  },
+  "skipRows": 0,
+  "delimiter": ",",
+  "encoding": "utf-8"
+}

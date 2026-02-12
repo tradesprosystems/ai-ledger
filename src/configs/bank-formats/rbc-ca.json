@@ -1,0 +1,15 @@
+{
+  "id": "rbc-ca",
+  "name": "Royal Bank of Canada",
+  "dateFormat": "yyyy-MM-dd",
+  "amountFormat": "signed",
+  "hasHeader": true,
+  "columnVariants": {
+    "date": ["Date", "Transaction Date", "DATE", "TRANSACTION_DATE", "Activity Date", "TRANSACTION_DT"],
+    "description": ["Description", "Payee", "Transaction", "DESCRIPTION", "PAYEE", "TRANSACTION"],
+    "amount": ["Amount", "CAD", "CAD$", "AMOUNT", "CAD_AMT", "AMT"]
+  },
+  "skipRows": 0,
+  "delimiter": ",",
+  "encoding": "utf-8"
+}

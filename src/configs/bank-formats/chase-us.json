@@ -1,0 +1,15 @@
+{
+  "id": "chase-us",
+  "name": "Chase Bank (USA)",
+  "dateFormat": "MM/dd/yyyy",
+  "amountFormat": "signed",
+  "hasHeader": true,
+  "columnVariants": {
+    "date": ["Date", "Transaction Date", "DATE", "POST DATE", "Trans Date", "TXN_DATE"],
+    "description": ["Description", "Memo", "Payee", "Description", "MEMO", "PAYEE", "TRANSACTION DESCRIPTION"],
+    "amount": ["Amount", "Amount ($)", "AMOUNT", "AMT", "TRANS AMT", "AMOUNT ($)"]
+  },
+  "skipRows": 0,
+  "delimiter": ",",
+  "encoding": "utf-8"
+}

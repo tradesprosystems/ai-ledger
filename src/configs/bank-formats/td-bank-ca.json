@@ -1,0 +1,15 @@
+{
+  "id": "td-bank-ca",
+  "name": "TD Bank (Canada)",
+  "dateFormat": "MM/dd/yyyy",
+  "amountFormat": "signed",
+  "hasHeader": true,
+  "columnVariants": {
+    "date": ["Date", "Transaction Date", "DATE", "TRANSACTION_DATE", "Txn Date"],
+    "description": ["Description", "Memo", "Transaction Description", "DESCRIPTION", "MEMO", "Details"],
+    "amount": ["Amount", "CAD Amount", "AMOUNT", "CAD_AMOUNT", "Txn Amount"]
+  },
+  "skipRows": 0,
+  "delimiter": ",",
+  "encoding": "utf-8"
+}

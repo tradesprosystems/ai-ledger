@@ -1,0 +1,15 @@
+{
+  "id": "bmo-ca",
+  "name": "Bank of Montreal (Canada)",
+  "dateFormat": "MM/dd/yyyy",
+  "amountFormat": "signed",
+  "hasHeader": true,
+  "columnVariants": {
+    "date": ["Date", "Transaction Date", "DATE", "TRANSACTION_DATE", "Txn Date", "TRANSACTION_DT"],
+    "description": ["Description", "Payee", "Details", "DESCRIPTION", "PAYEE", "TXN DETAILS", "Particulars"],
+    "amount": ["Amount", "CAD", "AMOUNT", "CAD$", "TXN AMOUNT", "CAD$ AMOUNT"]
+  },
+  "skipRows": 0,
+  "delimiter": ",",
+  "encoding": "utf-8"
+}

@@ -8,6 +8,33 @@
   </head>
   <body>
     <div id="root"></div>
+    <!-- Jeep SQLite Web Component -->
+    <jeep-sqlite></jeep-sqlite>
+    <!-- Load and initialize the SQLite web component -->
+    <script type="module">
+      // Import and initialize the jeep-sqlite component
+      import { defineCustomElements } from 'jeep-sqlite/loader';
+      
+      // Define the custom elements globally
+      defineCustomElements(window);
+      
+      // Wait for the component to be registered before continuing
+      customElements.whenDefined('jeep-sqlite').then(() => {
+        console.log('jeep-sqlite web component registered');
+        
+        // Initialize Capacitor SQLite for web
+        import('@capacitor-community/sqlite').then(module => {
+          const { CapacitorSQLite } = module;
+          CapacitorSQLite.initWebStore()
+            .then(() => {
+              console.log('Capacitor SQLite web store initialized');
+            })
+            .catch(error => {
+              console.error('Error initializing Capacitor SQLite for web:', error);
+            });
+        });
+      });
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

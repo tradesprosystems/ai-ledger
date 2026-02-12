@@ -1,0 +1,15 @@
+{
+  "id": "wells-fargo-us",
+  "name": "Wells Fargo (USA)",
+  "dateFormat": "MM/dd/yyyy",
+  "amountFormat": "signed",
+  "hasHeader": true,
+  "columnVariants": {
+    "date": ["Date", "TRANSACTION DATE", "POST DATE", "DATE", "ACTIVITY DATE"],
+    "description": ["Description", "TRANSACTION DESCRIPTION", "PURCHASE DESCRIPTION", "MEMO", "PAYEE", "REFERENCE"],
+    "amount": ["Amount", "AMOUNT", "AMT", "TRANS AMT", "TRANSACTION AMOUNT", "AMOUNT ($)"]
+  },
+  "skipRows": 0,
+  "delimiter": ",",
+  "encoding": "utf-8"
+}

@@ -1,5 +1,5 @@
 // src/ai/normalize.ts
-import levenshtein from 'fast-levenshtein';
+import * as levenshtein from 'fast-levenshtein';
 import { LRUCache } from 'lru-cache';
 
 export type ProductRow = {

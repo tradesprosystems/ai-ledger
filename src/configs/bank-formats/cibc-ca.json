@@ -1,0 +1,15 @@
+{
+  "id": "cibc-ca",
+  "name": "CIBC (Canada)",
+  "dateFormat": "dd/MM/yyyy",
+  "amountFormat": "signed",
+  "hasHeader": true,
+  "columnVariants": {
+    "date": ["Date", "Transaction Date", "DATE", "TRANSACTION_DATE", "Txn Date", "STATEMENT DATE"],
+    "description": ["Description", "Particulars", "DESCRIPTION", "PARTICULARS", "Details", "PAYEE"],
+    "amount": ["Amount", "CAD", "AMOUNT", "CAD$", "CAD AMOUNT", "TRANSACTION AMOUNT"]
+  },
+  "skipRows": 0,
+  "delimiter": ",",
+  "encoding": "utf-8"
+}

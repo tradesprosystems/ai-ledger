@@ -1,0 +1,15 @@
+{
+  "id": "bank-of-america-us",
+  "name": "Bank of America (USA)",
+  "dateFormat": "MM/dd/yyyy",
+  "amountFormat": "signed",
+  "hasHeader": true,
+  "columnVariants": {
+    "date": ["Date Posted", "Posted Date", "DATE POSTED", "POST DATE", "DATE", "TRANSACTION DATE"],
+    "description": ["Reference Information", "Description", "PAYEE", "DESCRIPTION", "MEMO", "PURPOSE"],
+    "amount": ["Amount", "AMOUNT", "AMT", "TRANS AMT", "TRANSACTION AMOUNT", "AMOUNT ($)"]
+  },
+  "skipRows": 0,
+  "delimiter": ",",
+  "encoding": "utf-8"
+}
